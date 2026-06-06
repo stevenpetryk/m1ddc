@@ -23,6 +23,7 @@
 # define DDC_WAIT			10000	// Depending on display this must be set to as high as 50000
 # define DDC_ITERATIONS		2		// Depending on display this must be set higher
 # define DDC_BUFFER_SIZE	256
+# define DDC_READ_RETRIES	4
 
 
 typedef struct {
@@ -43,6 +44,7 @@ void		prepareDDCWrite(DDCPacket *packet, UInt16 setValue);
 
 IOReturn	performDDCWrite(IOAVServiceRef avService, DDCPacket *packet);
 IOReturn	performDDCRead(IOAVServiceRef avService, DDCPacket *packet);
+BOOL		validateDDCReply(UInt8 *data, UInt8 attrCode);
 
 DDCValue	convertI2CtoDDC(char *i2cBytes);
 

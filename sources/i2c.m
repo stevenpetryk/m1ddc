@@ -46,6 +46,16 @@ IOReturn performDDCRead(IOAVServiceRef avService, DDCPacket *packet) {
     return IOAVServiceReadI2C(avService, 0x37, packet->inputAddr, packet->data, 12);
 }
 
+// Validates a VCP feature reply: source address, opcode, echoed VCP code
+// and the XOR checksum. DDC is a noisy bus; replies are occasionally garbage.
+BOOL validateDDCReply(UInt8 *data, UInt8 attrCode) {
+    UInt8 checksum = 0x50;
+    for (int i = 0; i < 10; i++) {
+        checksum ^= data[i];
+    }
+    return data[0] == 0x6e && data[2] == 0x02 && data[4] == attrCode && data[10] == checksum;
+}
+
 IOReturn performDDCWrite(IOAVServiceRef avService, DDCPacket *packet) {
     IOReturn ret;
 

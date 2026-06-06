@@ -102,25 +102,36 @@ static void printDisplayInfos(DisplayInfos *display, int nbDisplays, bool detail
 // Function to handle the reading operation (get, max, chg)
 static DDCValue readingOperation(IOAVServiceRef avService, DDCPacket *packet) {
     DDCValue dummyAttr = {-1, -1};
+    UInt8 attrCode = packet->data[2];
 
     prepareDDCRead(packet->data);
 
-    IOReturn err = performDDCWrite(avService, packet);
-    if (err) {
-        writeToStdOut([NSString stringWithFormat:@"DDC communication failure: %s\n", mach_error_string(err)]);
-        return dummyAttr;
+    // DDC is a noisy bus and replies are occasionally corrupted, so retry
+    // until the reply validates (source address, opcode, echoed VCP code,
+    // XOR checksum).
+    for (int attempt = 0; attempt < DDC_READ_RETRIES; attempt++) {
+        IOReturn err = performDDCWrite(avService, packet);
+        if (err) {
+            writeToStdOut([NSString stringWithFormat:@"DDC communication failure: %s\n", mach_error_string(err)]);
+            return dummyAttr;
+        }
+
+        DDCPacket readPacket = {};
+        readPacket.inputAddr = packet->inputAddr;
+
+        err = performDDCRead(avService, &readPacket);
+        if (err) {
+            writeToStdOut([NSString stringWithFormat:@"DDC communication failure: %s\n", mach_error_string(err)]);
+            return dummyAttr;
+        }
+
+        if (validateDDCReply(readPacket.data, attrCode)) {
+            return convertI2CtoDDC((char *)readPacket.data);
+        }
     }
 
-    DDCPacket readPacket = {};
-    readPacket.inputAddr = packet->inputAddr;
-
-    err = performDDCRead(avService, &readPacket);
-    if (err) {
-        writeToStdOut([NSString stringWithFormat:@"DDC communication failure: %s\n", mach_error_string(err)]);
-        return dummyAttr;
-    }
-
-    return convertI2CtoDDC((char *)readPacket.data);
+    writeToStdOut(@"DDC reply failed validation\n");
+    return dummyAttr;
 }
 
 // Function to handle the writing operation (set, chg)
